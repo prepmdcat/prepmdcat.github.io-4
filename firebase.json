@@ -1,0 +1,35 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "storage.rules",
+      "firestore.indexes.json",
+      "README.md",
+      "ADMIN_GUIDE.md",
+      "PACKAGE_DETAILS_NOTE.txt",
+      "MCQ_IMPORT_TEMPLATE.xlsx",
+      "functions/**",
+      "tests/**",
+      "**/.*",
+      "FIREBASE_RULES_ONE_FILE.md",
+      "*.md",
+      "FIREBASE_RULES_ALL_IN_ONE.txt",
+      "storage.cors.json",
+      "STORAGE_UPLOAD_TROUBLESHOOTING.md"
+    ]
+  },
+  "functions": {
+    "source": "functions",
+    "codebase": "default",
+    "runtime": "nodejs22"
+  }
+}

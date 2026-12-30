@@ -1,0 +1,51 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function userDocPath(uid) { return /databases/(default)/documents/users/$(uid); }
+    function hasUserProfile() { return signedIn() && firestore.exists(userDocPath(request.auth.uid)); }
+    function userProfile() { return firestore.get(userDocPath(request.auth.uid)).data; }
+    function isOwner() { return signedIn() && request.auth.token.email == 'farhanalipervez@gmail.com' && request.auth.token.email_verified == true; }
+    function isAdmin() { return isOwner() || (hasUserProfile() && userProfile().role == 'admin' && userProfile().approvalStatus == 'approved'); }
+    function isTeacher() { return hasUserProfile() && userProfile().role == 'teacher' && userProfile().approvalStatus == 'approved'; }
+    function isStudent() { return hasUserProfile() && userProfile().role == 'student' && userProfile().approvalStatus == 'approved'; }
+    function hasAccountabilityAccess() {
+      return isStudent() && (
+        userProfile().activePackageId == 'infinity-pro-bundle'
+        || (('activePackageIds' in userProfile()) && 'infinity-pro-bundle' in userProfile().activePackageIds)
+        || ((userProfile().activePackageId == 'accountability-monthly'
+          || (('activePackageIds' in userProfile()) && 'accountability-monthly' in userProfile().activePackageIds))
+          && ('accountabilityExpiresAt' in userProfile())
+          && userProfile().accountabilityExpiresAt > request.time)
+      );
+    }
+    function hasPackage(packageId) {
+      return isStudent() && (
+        (packageId != 'accountability-monthly' && (
+          userProfile().activePackageId == packageId
+          || (('activePackageIds' in userProfile()) && packageId in userProfile().activePackageIds)
+          || (userProfile().activePackageId == 'infinity-pro-bundle' && packageId in ['max-bundle', 'infinity-bundle', 'infinity-pro-bundle'])
+        ))
+        || (packageId == 'accountability-monthly' && hasAccountabilityAccess())
+      );
+    }
+    function validSlip() { return request.resource.size > 0 && request.resource.size <= 8 * 1024 * 1024 && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf'); }
+    function validLearningFile() { return request.resource.size > 0 && request.resource.size <= 30 * 1024 * 1024 && (request.resource.contentType == 'application/pdf' || request.resource.contentType == 'text/plain' || request.resource.contentType == 'text/csv' || request.resource.contentType == 'application/csv' || request.resource.contentType == 'application/msword' || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || request.resource.contentType == 'application/vnd.ms-powerpoint' || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.presentationml.presentation' || request.resource.contentType == 'application/vnd.ms-excel' || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || request.resource.contentType.matches('image/.*')); }
+    function canReadLearningFile() { return isAdmin() || isTeacher() || (isStudent() && resource.metadata.accessLevel == 'free') || (isStudent() && resource.metadata.accessLevel == 'package' && hasPackage(resource.metadata.packageId)); }
+
+    // A student can upload only to their own private payment folder. Admins can read slips.
+    match /payment-slips/{userId}/{fileName} {
+      allow create, update: if signedIn() && request.auth.uid == userId && validSlip();
+      allow get, list: if isAdmin() || (signedIn() && request.auth.uid == userId);
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == userId);
+    }
+
+    // Admin/Teacher uploads are stored under their own UID; access metadata remains private.
+    match /uploads/{userId}/{fileName} {
+      allow create, update: if signedIn() && request.auth.uid == userId && (isAdmin() || isTeacher()) && validLearningFile() && request.resource.metadata.accessLevel in ['free', 'package'] && (request.resource.metadata.accessLevel == 'free' || (request.resource.metadata.packageId is string && request.resource.metadata.packageId.size() > 0));
+      allow get, list: if canReadLearningFile();
+      allow delete: if signedIn() && request.auth.uid == userId && (isAdmin() || isTeacher());
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}
